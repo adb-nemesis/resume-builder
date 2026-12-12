@@ -16,10 +16,10 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   
   <!-- Custom Stylesheets -->
-  <link rel="stylesheet" href="style.css?v=19">
-  <link rel="stylesheet" href="resume.css?v=19">
-  <link rel="stylesheet" href="game3d.css?v=19">
-  <link rel="stylesheet" href="ats-panel.css?v=19">
+  <link rel="stylesheet" href="style.css?v=21">
+  <link rel="stylesheet" href="resume.css?v=21">
+  <link rel="stylesheet" href="game3d.css?v=21">
+  <link rel="stylesheet" href="ats-panel.css?v=21">
   
   <!-- PDF.js library for client-side PDF text extraction -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
@@ -354,117 +354,145 @@
   <!-- Three.js library from CDN -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 
-  <!-- 3D Game Dialog Modal -->
-  <dialog id="game3d-dialog" closedby="any" aria-label="3D Resume Game">
+  <!-- 3D Interactive Portfolio Playground Modal -->
+  <dialog id="game3d-dialog" closedby="any" aria-label="3D Interactive Resume Portfolio">
     <div class="game-container" id="game-container">
-      <!-- Three.js Canvas -->
+      <!-- Three.js WebGL Canvas -->
       <canvas id="game3d-canvas"></canvas>
-      
-      <!-- Close Button -->
-      <button class="btn-close-game" onclick="close3DResumeGame()" title="Exit Game Mode">
-        <i class="fa-solid fa-xmark"></i>
-      </button>
-      
-      <!-- Mute Button -->
-      <button class="btn-mute-game" onclick="window.toggleMuteAudio()" id="btn-mute-game" title="Mute/Unmute Audio">
-        <i class="fa-solid fa-volume-high"></i>
-      </button>
-      
-      <!-- Ticker Notification (Top Center) -->
-      <div class="hud-ticker">
-        <i class="fa-solid fa-circle-info"></i>
-        <span id="ticker-text">Loading voxel museum...</span>
+
+      <!-- Top Bar: Identity + Quick-Teleport Nav + Actions -->
+      <div class="g3d-topbar">
+        <!-- Left Identity & XP Badge -->
+        <div class="g3d-identity-pill" id="g3d-identity-pill" title="Jump to Profile Plaza">
+          <div class="g3d-avatar-dot" id="g3d-avatar-dot">A</div>
+          <div class="g3d-id-text">
+            <div class="g3d-id-name" id="g3d-player-name">PORTFOLIO</div>
+            <div class="g3d-id-stats">
+              <span id="g3d-stat-xp"><i class="fa-solid fa-bolt"></i> 0 XP</span>
+              <span class="g3d-sep">•</span>
+              <span id="g3d-stat-sections"><i class="fa-solid fa-compass"></i> 0/0</span>
+              <span class="g3d-sep">•</span>
+              <span id="g3d-stat-coins"><i class="fa-solid fa-coins"></i> 0/0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Center Quick-Teleport Dock (Populated dynamically from resumeData + Mini-games) -->
+        <nav class="g3d-nav-dock" id="g3d-nav-dock" aria-label="Quick Teleport Locations"></nav>
+
+        <!-- Right Action Controls -->
+        <div class="g3d-actions">
+          <button class="g3d-icon-btn" id="btn-cycle-theme" title="Switch World Theme (Sunset / Daylight / Cyber Night)">
+            <i class="fa-solid fa-sun"></i>
+          </button>
+          <button class="g3d-icon-btn" id="btn-mute-game" onclick="window.toggleMuteAudio()" title="Mute / Unmute Sound">
+            <i class="fa-solid fa-volume-high"></i>
+          </button>
+          <button class="g3d-icon-btn" id="btn-toggle-help" title="Controls & Achievements">
+            <i class="fa-solid fa-gamepad"></i>
+          </button>
+          <button class="g3d-icon-btn g3d-btn-exit" onclick="close3DResumeGame()" title="Back to Resume Editor (Esc)">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
       </div>
 
-      <!-- Voxel Minimap (Top Right) -->
-      <div class="hud-panel hud-minimap-container">
-        <div class="minimap-title"><i class="fa-solid fa-map"></i> MINIMAP</div>
-        <canvas id="game3d-minimap" width="140" height="140"></canvas>
+      <!-- Subtle Contextual Prompt / Ticker Pill (Top-Center below Nav) -->
+      <div class="g3d-ticker" id="g3d-ticker">
+        <i class="fa-solid fa-sparkles"></i>
+        <span id="ticker-text">Drive around with WASD to explore the portfolio, or click any pill above to teleport!</span>
       </div>
-      
-      <!-- Controls HUD (Top Left) -->
-      <div class="hud-panel hud-controls">
-        <h3><i class="fa-solid fa-gamepad"></i> controls</h3>
-        <div class="control-item">
-          <span>Move Player</span>
-          <span class="control-key">W A S D</span>
+
+      <!-- Collapsible Controls & Achievements Popover -->
+      <div class="g3d-help-popover" id="g3d-help-popover">
+        <div class="g3d-help-header">
+          <span><i class="fa-solid fa-keyboard"></i> Controls &amp; Trophy Room</span>
+          <button class="g3d-mini-close" id="btn-close-help"><i class="fa-solid fa-xmark"></i></button>
         </div>
-        <div class="control-item">
-          <span>Sprint</span>
-          <span class="control-key">L-Shift</span>
+        <div class="g3d-controls-grid">
+          <div class="g3d-ctrl-row"><span>Drive / Steer</span><kbd>W A S D</kbd></div>
+          <div class="g3d-ctrl-row"><span>Nitro Boost</span><kbd>Shift</kbd></div>
+          <div class="g3d-ctrl-row"><span>Hydraulic Jump</span><kbd>Space</kbd></div>
+          <div class="g3d-ctrl-row"><span>Plasma Blaster</span><kbd>F / Click</kbd></div>
+          <div class="g3d-ctrl-row"><span>Shockwave Honk</span><kbd>H</kbd></div>
+          <div class="g3d-ctrl-row"><span>Reset / Flip Car</span><kbd>R</kbd></div>
+          <div class="g3d-ctrl-row"><span>Orbit Camera</span><kbd>Drag</kbd></div>
+          <div class="g3d-ctrl-row"><span>Zoom Camera</span><kbd>Scroll</kbd></div>
         </div>
-        <div class="control-item">
-          <span>Jump</span>
-          <span class="control-key">Space</span>
-        </div>
-        <div class="control-item">
-          <span>Shoot Targets</span>
-          <span class="control-key">L-Click / F</span>
-        </div>
-        <div class="control-item">
-          <span>Camera Orbit</span>
-          <span style="font-size:0.75rem; color:#94a3b8;">Drag Mouse</span>
-        </div>
-        
-        <div class="keys-container">
-          <div class="keys-row">
-            <div class="key-box" id="key-w">W</div>
+        <div class="g3d-ach-title">Achievements <span id="g3d-ach-count">0/7</span></div>
+        <div class="g3d-ach-list" id="g3d-ach-list"></div>
+      </div>
+
+      <!-- Achievement / Event Toast Stack (Top-Left below identity) -->
+      <div class="g3d-toast-stack" id="g3d-toast-stack"></div>
+
+      <!-- Right Slide-Over Portfolio Inspector Drawer -->
+      <aside class="g3d-drawer" id="hud-details" aria-label="Resume Section Details">
+        <div class="g3d-drawer-header">
+          <div class="g3d-drawer-title-wrap">
+            <span class="g3d-drawer-badge" id="g3d-drawer-badge">SECTION</span>
+            <h2 id="hud-title">Section Name</h2>
           </div>
-          <div class="keys-row">
-            <div class="key-box" id="key-a">A</div>
-            <div class="key-box" id="key-s">S</div>
-            <div class="key-box" id="key-d">D</div>
+          <button class="g3d-mini-close" id="btn-close-drawer" title="Close Panel"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="g3d-drawer-body" id="hud-content"></div>
+      </aside>
+
+      <!-- Mini-Game Score Pill (Appears dynamically when in Bowling / Soccer / Range / Stunt) -->
+      <div class="g3d-minigame-bar" id="g3d-minigame-bar">
+        <div class="g3d-mg-info">
+          <span class="g3d-mg-icon" id="g3d-mg-icon"><i class="fa-solid fa-bowling-ball"></i></span>
+          <div>
+            <div class="g3d-mg-title" id="g3d-mg-title">Bowling Alley</div>
+            <div class="g3d-mg-sub" id="g3d-mg-sub">Ram the ball or press F to blast pins!</div>
           </div>
-          <div class="keys-row" style="margin-top: 4px;">
-            <div class="key-box space" id="key-space">SPACE (JUMP)</div>
-          </div>
+        </div>
+        <div class="g3d-mg-score-wrap">
+          <span class="g3d-mg-score" id="g3d-mg-score">0</span>
+          <button class="g3d-mg-btn" id="btn-minigame-reset"><i class="fa-solid fa-rotate-right"></i> Reset</button>
         </div>
       </div>
-      
-      <!-- Resume Section Details HUD (Right Panel) -->
-      <div class="hud-panel hud-details" id="hud-details">
-        <div class="hud-details-header">
-          <h2 id="hud-title">Section Name</h2>
+
+      <!-- Bottom-Left Sleek Radar Minimap -->
+      <div class="g3d-radar-wrap" title="Live World Radar">
+        <canvas id="game3d-minimap" width="150" height="150"></canvas>
+        <div class="g3d-radar-label">RADAR</div>
+      </div>
+
+      <!-- Bottom-Center Speedometer, Nitro Bar & Interactive Action Hotbar -->
+      <div class="g3d-dashboard">
+        <div class="g3d-speed-block">
+          <span class="g3d-speed-val" id="g3d-speed-val">0</span>
+          <span class="g3d-speed-unit">KM/H</span>
         </div>
-        <div class="hud-details-content" id="hud-content">
-          <!-- Filled dynamically by game3d.js -->
+        <div class="g3d-nitro-block">
+          <div class="g3d-nitro-label"><span>NITRO</span><span id="g3d-nitro-pct">100%</span></div>
+          <div class="g3d-nitro-track"><div class="g3d-nitro-fill" id="g3d-nitro-fill"></div></div>
+        </div>
+        <div class="g3d-hotbar-btns">
+          <button class="g3d-hot-btn" id="btn-action-jump" title="Hydraulic Jump (Space)"><i class="fa-solid fa-arrow-up"></i><span>Jump</span></button>
+          <button class="g3d-hot-btn" id="btn-action-honk" title="Shockwave Honk (H)"><i class="fa-solid fa-bullhorn"></i><span>Honk</span></button>
+          <button class="g3d-hot-btn" id="btn-action-blast" title="Fire Plasma Orb (F / Click)"><i class="fa-solid fa-crosshairs"></i><span>Blast</span></button>
+          <button class="g3d-hot-btn" id="btn-action-reset" title="Respawn at Plaza (R)"><i class="fa-solid fa-location-crosshairs"></i><span>Plaza</span></button>
         </div>
       </div>
-      
-      <!-- Bowling HUD (Bottom Center) -->
-      <div class="hud-panel hud-bowling" id="hud-bowling">
-        <div class="bowling-title"><i class="fa-solid fa-bowling-ball"></i> Bowling Minigame</div>
-        <div class="bowling-stats">
-          <div class="bowling-stat">
-            <span class="stat-label">Throws</span>
-            <span class="stat-val" id="stat-throws">0</span>
-          </div>
-          <div class="bowling-stat">
-            <span class="stat-label">Score</span>
-            <span class="stat-val" id="stat-score">0</span>
-          </div>
-        </div>
-        <div class="bowling-instructions">
-          Walk up to the red voxel ball to kick it! Knock down blocky pins!
-        </div>
-        <button class="btn-bowling-reset" id="btn-bowling-reset"><i class="fa-solid fa-rotate-left"></i> Reset Game</button>
-      </div>
-      
-      <!-- Giant Neon Strike Notification -->
-      <div class="strike-overlay" id="strike-overlay">STRIKE!</div>
-      
-      <!-- Opening/Loading Animation Splash Screen -->
+
+      <!-- Big Celebration Banner (STRIKE! / GOOOAL! / SKY JUMP! / COMBO!) -->
+      <div class="g3d-celebration" id="strike-overlay">STRIKE!</div>
+
+      <!-- Sleek Loading Overlay -->
       <div class="game-loader" id="game-loader">
-        <div class="loader-logo"><i class="fa-solid fa-cubes"></i></div>
-        <div class="loader-bar">
-          <div class="loader-fill"></div>
+        <div class="g3d-loader-card">
+          <div class="g3d-loader-spinner"><i class="fa-solid fa-car-side"></i></div>
+          <div class="g3d-loader-title" id="g3d-loader-title">Building Your 3D Portfolio World...</div>
+          <div class="g3d-loader-sub">Generating interactive zones, skill coins &amp; physics arena from your resume</div>
+          <div class="g3d-loader-track"><div class="g3d-loader-bar"></div></div>
         </div>
-        <div class="loader-text">Loading Voxel career museum...</div>
       </div>
     </div>
   </dialog>
 
-  <script src="game3d.js?v=16"></script>
+  <script src="game3d.js?v=21"></script>
 
   <!-- ATS Engine Modules (loaded before script.js) -->
   <script src="ats-engine.js?v=16"></script>
