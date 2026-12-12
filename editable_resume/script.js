@@ -902,9 +902,9 @@ async function importPDFFromBuffer(arrayBuffer, fileName = "resume.pdf", skipCon
 
   if (skipConfirm || await showCustomConfirm("Import PDF (Format Preserved)", confirmMsg, "fa-solid fa-file-pdf", "#3b82f6")) {
     resumeData = result.resumeData;
+    // Start cleanly from DEFAULT_DESIGN_DATA + extracted PDF designPatch so no stale theme/color leaks from previous resume
     designData = {
       ...DEFAULT_DESIGN_DATA,
-      ...designData,
       ...(result.designPatch || {})
     };
     // Reset section visibility for freshly imported sections

@@ -753,6 +753,11 @@ input[type="range"]::-webkit-slider-thumb:hover {
   pointer-events: none;
 }
 
+.resume-paper .preview-section[data-section-link]:hover::after {
+  right: 60px;
+  top: 4px;
+}
+
 /* Mobile Toggle Layout button */
 .mobile-toggle-btn {
   display: none;
