@@ -14,10 +14,10 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   
   <!-- Custom Stylesheets -->
-  <link rel="stylesheet" href="style.css?v=15">
-  <link rel="stylesheet" href="resume.css?v=15">
-  <link rel="stylesheet" href="game3d.css?v=15">
-  <link rel="stylesheet" href="ats-panel.css?v=15">
+  <link rel="stylesheet" href="style.css?v=18">
+  <link rel="stylesheet" href="resume.css?v=18">
+  <link rel="stylesheet" href="game3d.css?v=18">
+  <link rel="stylesheet" href="ats-panel.css?v=18">
   
   <!-- PDF.js library for client-side PDF text extraction -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
@@ -152,6 +152,13 @@
             <h3>Theme Template</h3>
             <div class="template-selector">
               <label class="template-card">
+                <input type="radio" name="layoutTemplate" value="imported">
+                <div class="card-content">
+                  <span class="title">Original PDF Format (Smart)</span>
+                  <span class="desc">Preserves the imported PDF's exact font, colors, header layout, borders, alignment, and inline styling.</span>
+                </div>
+              </label>
+              <label class="template-card">
                 <input type="radio" name="layoutTemplate" value="classic" checked>
                 <div class="card-content">
                   <span class="title">Classic Standard (Original)</span>
@@ -188,6 +195,8 @@
               <label for="selectFont">Font Family</label>
               <select id="selectFont">
                 <option value="font-inter">Inter (Modern Clean Sans)</option>
+                <option value="font-times">Times New Roman (Classic Serif)</option>
+                <option value="font-arial">Arial / Helvetica (Clean Standard Sans)</option>
                 <option value="font-outfit">Outfit (Geometric &amp; Premium)</option>
                 <option value="font-roboto">Roboto (Neutral &amp; Professional)</option>
                 <option value="font-playfair">Playfair Display (Classy Serif)</option>
@@ -209,6 +218,7 @@
               <div class="preset-colors">
                 <label>Presets</label>
                 <div class="presets-row">
+                  <span class="color-preset" style="background-color: #000000;" data-color="#000000" title="Pure Black"></span>
                   <span class="color-preset" style="background-color: #1e293b;" data-color="#1e293b" title="Slate Grey"></span>
                   <span class="color-preset" style="background-color: #1a56db;" data-color="#1a56db" title="Deep Blue"></span>
                   <span class="color-preset" style="background-color: #0d9488;" data-color="#0d9488" title="Teal Green"></span>
@@ -452,15 +462,18 @@
     </div>
   </dialog>
 
-  <script src="game3d.js?v=15"></script>
+  <script src="game3d.js?v=16"></script>
 
   <!-- ATS Engine Modules (loaded before script.js) -->
-  <script src="ats-engine.js?v=15"></script>
-  <script src="ats-recommendations.js?v=15"></script>
-  <script src="ats-job-parser.js?v=15"></script>
-  <script src="ats-job-matcher.js?v=15"></script>
-  <script src="ats-ui.js?v=15"></script>
+  <script src="ats-engine.js?v=16"></script>
+  <script src="ats-recommendations.js?v=16"></script>
+  <script src="ats-job-parser.js?v=16"></script>
+  <script src="ats-job-matcher.js?v=16"></script>
+  <script src="ats-ui.js?v=16"></script>
 
-  <script src="script.js?v=15"></script>
+  <!-- Rich PDF Importer & Style Profiler -->
+  <script src="pdf-importer.js?v=17"></script>
+
+  <script src="script.js?v=17"></script>
 </body>
 </html>

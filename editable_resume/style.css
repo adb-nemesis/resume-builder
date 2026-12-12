@@ -680,7 +680,6 @@ input[type="range"]::-webkit-slider-thumb:hover {
   overflow: auto;
   padding: 40px;
   display: flex;
-  justify-content: center;
   align-items: flex-start;
   background-color: #f1f5f9;
 }
@@ -706,7 +705,10 @@ input[type="range"]::-webkit-slider-thumb:hover {
 .resume-paper {
   background-color: #ffffff;
   width: 210mm; /* A4 standard width */
+  min-width: 210mm;
   height: 297mm; /* A4 standard height */
+  flex-shrink: 0;
+  margin: 0 auto;
   padding: 12mm;
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1), 0 1px 3px 0 rgba(0, 0, 0, 0.05);
   box-sizing: border-box;
@@ -828,6 +830,8 @@ input[type="range"]::-webkit-slider-thumb:hover {
   
   .resume-paper {
     width: 100%;
+    min-width: 0;
+    height: auto;
     min-height: auto;
     padding: 15mm;
   }

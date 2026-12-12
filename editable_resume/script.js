@@ -132,7 +132,7 @@ const DEFAULT_DESIGN_DATA = {
 };
 
 // Application States
-let resumeData = {};
+let resumeData = null;
 let designData = {};
 
 // Expose states to the window object dynamically via getters/setters for 3D game compatibility
@@ -310,7 +310,7 @@ async function loadState() {
   }
   
   // If no local storage data is found, try fetching the git-ignored local_resume_data.json
-  if (!resumeData) {
+  if (!resumeData || !resumeData.personal) {
     try {
       const response = await fetch("local_resume_data.json");
       if (response.ok) {
@@ -322,7 +322,7 @@ async function loadState() {
   }
   
   // If still no data, fallback to default placeholders
-  if (!resumeData) {
+  if (!resumeData || !resumeData.personal) {
     resumeData = JSON.parse(JSON.stringify(DEFAULT_RESUME_DATA));
   }
 
@@ -681,42 +681,42 @@ function initZoomAndUtilityControls() {
   // -------------------------------------------------------
   // Single-Page Print: auto-scale to fit one A4 page
   // -------------------------------------------------------
-  function printSinglePage() {
+  function computePrintScale() {
     const paper = document.getElementById("resumePaper");
     const wrapper = document.getElementById("resumeContentWrapper");
-    if (!paper || !wrapper) { window.print(); return; }
+    if (!paper || !wrapper) return 1;
 
     const A4_HEIGHT_PX = 1122; // 297mm at 96dpi
     const A4_WIDTH_PX  = 794;  // 210mm at 96dpi
 
-    // Temporarily reset any current transform to measure true size
     const prevTransform = paper.style.transform;
     const prevWrapperTransform = wrapper.style.transform;
-    
+
     paper.style.transform = "scale(1)";
     wrapper.style.transform = "none";
 
-    // Convert margin in mm to pixels (1 mm = 3.7795 px)
-    const marginPx = (parseFloat(designData.margin) || 12) * 3.7795;
-    const printableHeightPx = A4_HEIGHT_PX - (2 * marginPx);
-    const printableWidthPx  = A4_WIDTH_PX - (2 * marginPx);
+    const margins = getEffectiveMarginsMm();
+    const padY = margins.topMm * 3.7795;
+    const padX = margins.sideMm * 3.7795;
+    const printableHeightPx = A4_HEIGHT_PX - (2 * padY);
+    const printableWidthPx  = A4_WIDTH_PX - (2 * padX);
 
     const contentH = wrapper.scrollHeight;
     const contentW = wrapper.scrollWidth;
 
-    // Calculate scale to fit within the printable area
-    const scaleH = printableHeightPx / contentH;
-    const scaleW = printableWidthPx  / contentW;
+    const scaleH = printableHeightPx / Math.max(1, contentH);
+    const scaleW = printableWidthPx  / Math.max(1, contentW);
     const scale  = Math.min(scaleH, scaleW, 1); // never upscale
 
-    // Restore original transform
     paper.style.transform = prevTransform;
     wrapper.style.transform = prevWrapperTransform;
 
-    // Apply scale via CSS variable (picked up by @media print)
-    document.documentElement.style.setProperty("--print-scale", scale.toFixed(4));
+    return scale;
+  }
 
-    // Trigger print
+  function printSinglePage() {
+    const scale = computePrintScale();
+    document.documentElement.style.setProperty("--print-scale", scale.toFixed(4));
     window.print();
   }
 
@@ -724,29 +724,7 @@ function initZoomAndUtilityControls() {
 
   // Handle printing events globally (button or Ctrl+P/Cmd+P shortcuts)
   window.addEventListener("beforeprint", () => {
-    const paper = document.getElementById("resumePaper");
-    const wrapper = document.getElementById("resumeContentWrapper");
-    if (!paper || !wrapper) return;
-    const A4_HEIGHT_PX = 1122;
-    const A4_WIDTH_PX  = 794;
-    
-    const prevTransform = paper.style.transform;
-    const prevWrapperTransform = wrapper.style.transform;
-    
-    paper.style.transform = "scale(1)";
-    wrapper.style.transform = "none";
-    
-    const marginPx = (parseFloat(designData.margin) || 12) * 3.7795;
-    const printableHeightPx = A4_HEIGHT_PX - (2 * marginPx);
-    const printableWidthPx  = A4_WIDTH_PX - (2 * marginPx);
-
-    const contentH = wrapper.scrollHeight;
-    const contentW = wrapper.scrollWidth;
-    
-    paper.style.transform = prevTransform;
-    wrapper.style.transform = prevWrapperTransform;
-    
-    const scale = Math.min(printableHeightPx / contentH, printableWidthPx / contentW, 1);
+    const scale = computePrintScale();
     document.documentElement.style.setProperty("--print-scale", scale.toFixed(4));
   });
 
@@ -763,6 +741,7 @@ function initZoomAndUtilityControls() {
       localStorage.removeItem("resume_builder_design");
       
       // Update form visual values
+      updateDesignUI();
       renderAllForms();
       renderSectionOrderList();
       renderPreview();
@@ -770,15 +749,16 @@ function initZoomAndUtilityControls() {
     }
   });
 
-  // JSON Export
+  // JSON Export (includes designData so imported PDF styles also round-trip cleanly)
   document.getElementById("btnExport").addEventListener("click", () => {
-    const jsonString = JSON.stringify(resumeData, null, 2);
+    const exportPayload = { ...resumeData, _designData: designData };
+    const jsonString = JSON.stringify(exportPayload, null, 2);
     const blob = new Blob([jsonString], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     
     const a = document.createElement("a");
     a.href = url;
-    a.download = `resume_data_${resumeData.personal.name.toLowerCase().replace(/\s+/g, '_')}.json`;
+    a.download = `resume_data_${(resumeData.personal?.name || "resume").toLowerCase().replace(/\s+/g, '_')}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -809,10 +789,16 @@ function initZoomAndUtilityControls() {
         
         // Basic schema validations
         if (parsed.personal && (parsed.education || parsed.sections || parsed.experience)) {
+          if (parsed._designData && typeof parsed._designData === "object") {
+            designData = { ...DEFAULT_DESIGN_DATA, ...parsed._designData };
+            delete parsed._designData;
+          }
           resumeData = migrateToDynamicSchema(parsed);
           syncDesignDataWithSections();
+          updateDesignUI();
           saveState();
           renderAllForms();
+          renderSectionOrderList();
           await showCustomAlert("Import Successful", "Resume data successfully imported!", "fa-solid fa-circle-check", "#10b981");
         } else {
           await showCustomAlert("Import Failed", "Failed to parse JSON: Missing critical sections (personal, sections). Ensure this is a valid JSON backup file exported from this builder.", "fa-solid fa-circle-exclamation", "#ef4444");
@@ -850,27 +836,12 @@ function initZoomAndUtilityControls() {
 
       const statusInd = document.querySelector(".status-indicator");
       if (statusInd) {
-        statusInd.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Parsing PDF...';
+        statusInd.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Analyzing PDF formatting...';
       }
 
       try {
         const arrayBuffer = await file.arrayBuffer();
-        const text = await extractTextFromPDF(arrayBuffer);
-        const parsedData = parseResumeText(text);
-        
-        if (await showCustomConfirm("Import PDF", "We extracted your details from the PDF. Would you like to load this data into the editor? This will overwrite your current draft.", "fa-solid fa-file-pdf", "#3b82f6")) {
-          resumeData = parsedData;
-          // Apply tight, compact margins and spacing for a professional look on import
-          designData.margin = "6";
-          designData.spacing = "2";
-          designData.fontSize = "9.5";
-          designData.lineHeight = "1.15";
-          updateDesignUI();
-          syncDesignDataWithSections();
-          saveState();
-          renderAllForms();
-          await showCustomAlert("Success", "Resume successfully parsed and imported from PDF!", "fa-solid fa-circle-check", "#10b981");
-        }
+        await importPDFFromBuffer(arrayBuffer, file.name);
       } catch (err) {
         console.error("PDF Parsing Error: ", err);
         await showCustomAlert("Error", "Failed to parse PDF: " + err.message + "\n\nNote: PDF parsing requires a clear text layer in the PDF. Scanned image PDFs cannot be parsed directly.", "fa-solid fa-circle-exclamation", "#ef4444");
@@ -882,6 +853,76 @@ function initZoomAndUtilityControls() {
       }
     });
   }
+}
+
+// Shared helper to compute effective top & side margins in mm
+function getEffectiveMarginsMm() {
+  const sideMm = parseFloat(designData?.margin) || 10;
+  if (designData?.template === "imported" && designData?.pdfStyle && designData.pdfStyle.marginSideMm > 0) {
+    const ratio = Math.max(0.45, Math.min(1.35, designData.pdfStyle.marginTopMm / designData.pdfStyle.marginSideMm));
+    return { topMm: +(sideMm * ratio).toFixed(1), sideMm };
+  }
+  return { topMm: sideMm, sideMm };
+}
+
+// Shared rich PDF import routine (preserves formatting, bold/italic/underline/links, fonts, colors, layout)
+async function importPDFFromBuffer(arrayBuffer, fileName = "resume.pdf", skipConfirm = false) {
+  let result = null;
+  if (window.PDFResumeImporter && typeof window.PDFResumeImporter.importPDF === "function") {
+    result = await window.PDFResumeImporter.importPDF(arrayBuffer);
+  } else {
+    // Fallback to legacy plain text parser if module not loaded
+    const text = await extractTextFromPDF(arrayBuffer);
+    result = {
+      resumeData: parseResumeText(text),
+      designPatch: { margin: "8", spacing: "4", fontSize: "10", lineHeight: "1.18" },
+      stats: null
+    };
+  }
+
+  let confirmMsg = "We extracted your resume details and original visual styling from the PDF. Load into the editor? This will overwrite your current draft.";
+  if (result.stats) {
+    const fontLabelMap = {
+      "font-inter": "Inter (Sans)",
+      "font-times": "Times New Roman (Serif)",
+      "font-arial": "Arial / Helvetica (Sans)",
+      "font-roboto": "Roboto",
+      "font-outfit": "Outfit",
+      "font-playfair": "Playfair Display (Serif)",
+      "font-fira": "Fira Code (Mono)"
+    };
+    const fontLabel = fontLabelMap[result.stats.font] || result.stats.font;
+    confirmMsg =
+      `Extracted ${result.stats.sections} sections from "${fileName}" while preserving original formatting:\n` +
+      `• Font: ${fontLabel} (${result.stats.bodyFontSizePx}px)\n` +
+      `• Accent Color: ${result.stats.accentColor}\n` +
+      `• Preserved inline styles: ${result.stats.boldSpans} bold span(s)\n\n` +
+      `Load this into the editor? This will overwrite your current draft.`;
+  }
+
+  if (skipConfirm || await showCustomConfirm("Import PDF (Format Preserved)", confirmMsg, "fa-solid fa-file-pdf", "#3b82f6")) {
+    resumeData = result.resumeData;
+    designData = {
+      ...DEFAULT_DESIGN_DATA,
+      ...designData,
+      ...(result.designPatch || {})
+    };
+    // Reset section visibility for freshly imported sections
+    designData.sectionOrder = resumeData.sections.map(s => s.id);
+    designData.sectionVisibility = {};
+    resumeData.sections.forEach(s => { designData.sectionVisibility[s.id] = true; });
+
+    syncDesignDataWithSections();
+    updateDesignUI();
+    saveState();
+    renderAllForms();
+    renderSectionOrderList();
+    if (!skipConfirm) {
+      await showCustomAlert("Success", "Resume imported with original layout, colors, and text formatting preserved!", "fa-solid fa-circle-check", "#10b981");
+    }
+    return result;
+  }
+  return null;
 }
 
 // Helper: Hex color code conversions for RGB transparency
@@ -903,26 +944,44 @@ function escHtml(str) {
 function parseMarkdown(text) {
   if (!text) return "";
   let html = escHtml(text);
-  
-  // Bold: **text** or __text__
-  html = html.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
-  html = html.replace(/__(.*?)__/g, "<strong>$1</strong>");
-  
-  // Italic: *text* or _text_
-  html = html.replace(/\*(.*?)\*/g, "<em>$1</em>");
-  html = html.replace(/_(.*?)_/g, "<em>$1</em>");
-  
-  // Underline: ~text~
-  html = html.replace(/~(.*?)~/g, "<u>$1</u>");
-  
+
+  // 1. Protect markdown links [label](url) first so underscores/asterisks inside URLs are never mangled
+  const linkPlaceholders = [];
+  html = html.replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)/g, (match, label, url) => {
+    const token = `\x00LINK_${linkPlaceholders.length}\x00`;
+    linkPlaceholders.push({ label, url });
+    return token;
+  });
+
+  function formatInline(s) {
+    // Bold + Italic: ***text***
+    s = s.replace(/\*\*\*(?!\s)(.+?)(?<!\s)\*\*\*/g, "<strong><em>$1</em></strong>");
+    // Bold: **text** or __text__
+    s = s.replace(/\*\*(?!\s)(.+?)(?<!\s)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/(^|[^\w])__(?!\s)(.+?)(?<!\s)__(?=[^\w]|$)/g, "$1<strong>$2</strong>");
+    // Italic: *text* or _text_ (word-boundary safe so snake_case identifiers stay untouched)
+    s = s.replace(/\*(?!\s)([^\*]+?)(?<!\s)\*/g, "<em>$1</em>");
+    s = s.replace(/(^|[^\w])_(?!\s)([^_]+?)(?<!\s)_(?=[^\w]|$)/g, "$1<em>$2</em>");
+    // Underline: ~text~
+    s = s.replace(/~(?!\s)([^~]+?)(?<!\s)~/g, "<u>$1</u>");
+    return s;
+  }
+
+  html = formatInline(html);
+
   // Headings: ### heading, ## heading, # heading
   html = html.replace(/^### (.*?)$/gm, "<h3>$1</h3>");
   html = html.replace(/^## (.*?)$/gm, "<h2>$1</h2>");
   html = html.replace(/^# (.*?)$/gm, "<h1>$1</h1>");
-  
-  // Links: [text](url)
-  html = html.replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" target="_blank" style="color:var(--accent-color);text-decoration:underline;">$1</a>');
-  
+
+  // Restore protected links (and apply inline formatting to link labels)
+  for (let i = 0; i < linkPlaceholders.length; i++) {
+    const { label, url } = linkPlaceholders[i];
+    const renderedLabel = formatInline(label);
+    const linkHtml = `<a href="${url}" target="_blank" rel="noopener noreferrer" style="color:var(--accent-color);text-decoration:underline;">${renderedLabel}</a>`;
+    html = html.replace(`\x00LINK_${i}\x00`, linkHtml);
+  }
+
   return html;
 }
 
@@ -990,25 +1049,33 @@ document.addEventListener("keydown", (e) => {
 
 // Populate form control values on initial load or reset
 function renderAllForms() {
+  if (!resumeData || !resumeData.personal) {
+    resumeData = JSON.parse(JSON.stringify(DEFAULT_RESUME_DATA));
+  }
+  const p = resumeData.personal;
   // Set personal details
-  document.getElementById("inputName").value = resumeData.personal.name || "";
-  document.getElementById("inputEmail").value = resumeData.personal.email || "";
-  document.getElementById("inputPhone").value = resumeData.personal.phone || "";
-  document.getElementById("inputLocation").value = resumeData.personal.location || "";
-  document.getElementById("inputLinkedinUsername").value = resumeData.personal.linkedin?.username || "";
-  document.getElementById("inputLinkedinUrl").value = resumeData.personal.linkedin?.url || "";
-  document.getElementById("inputGithubUsername").value = resumeData.personal.github?.username || "";
-  document.getElementById("inputGithubUrl").value = resumeData.personal.github?.url || "";
-  document.getElementById("inputLeetcodeUsername").value = resumeData.personal.leetcode?.username || "";
-  document.getElementById("inputLeetcodeUrl").value = resumeData.personal.leetcode?.url || "";
-  document.getElementById("inputHackerrankUsername").value = resumeData.personal.hackerrank?.username || "";
-  document.getElementById("inputHackerrankUrl").value = resumeData.personal.hackerrank?.url || "";
+  document.getElementById("inputName").value = p.name || "";
+  document.getElementById("inputEmail").value = p.email || "";
+  document.getElementById("inputPhone").value = p.phone || "";
+  document.getElementById("inputLocation").value = p.location || "";
+  document.getElementById("inputLinkedinUsername").value = p.linkedin?.username || "";
+  document.getElementById("inputLinkedinUrl").value = p.linkedin?.url || "";
+  document.getElementById("inputGithubUsername").value = p.github?.username || "";
+  document.getElementById("inputGithubUrl").value = p.github?.url || "";
+  document.getElementById("inputLeetcodeUsername").value = p.leetcode?.username || "";
+  document.getElementById("inputLeetcodeUrl").value = p.leetcode?.url || "";
+  document.getElementById("inputHackerrankUsername").value = p.hackerrank?.username || "";
+  document.getElementById("inputHackerrankUrl").value = p.hackerrank?.url || "";
 
-  // Styling inputs
-  document.querySelector(`input[name="layoutTemplate"][value="${designData.template}"]`).checked = true;
-  document.getElementById("selectFont").value = designData.font;
-  document.getElementById("colorAccent").value = designData.accentColor;
-  document.getElementById("colorAccentText").value = designData.accentColor;
+  // Styling inputs (null-safe)
+  const tmplRadio = document.querySelector(`input[name="layoutTemplate"][value="${designData.template}"]`);
+  if (tmplRadio) tmplRadio.checked = true;
+  const selectFontEl = document.getElementById("selectFont");
+  if (selectFontEl) selectFontEl.value = designData.font || "font-inter";
+  const colorAccentEl = document.getElementById("colorAccent");
+  const colorAccentTextEl = document.getElementById("colorAccentText");
+  if (colorAccentEl) colorAccentEl.value = designData.accentColor || "#1a56db";
+  if (colorAccentTextEl) colorAccentTextEl.value = designData.accentColor || "#1a56db";
   
   const sliders = ["margin", "fontSize", "spacing", "lineHeight"];
   sliders.forEach(slide => {
@@ -1104,10 +1171,13 @@ function renderSkillsForm(sec) {
     });
   });
 
-  // Bind tag add on Enter
+  // Bind tag add on Enter (or comma only when parentheses are balanced, so "AWS (S3, EC2)" works cleanly)
   container.querySelectorAll(".skill-tag-input").forEach(inp => {
     inp.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === ",") {
+      const openParens = (inp.value.match(/\(/g) || []).length;
+      const closeParens = (inp.value.match(/\)/g) || []).length;
+      const parensBalanced = openParens === closeParens;
+      if (e.key === "Enter" || (e.key === "," && parensBalanced)) {
         e.preventDefault();
         const val = inp.value.trim().replace(/,$/, "");
         const ci = +inp.dataset.catidx;
@@ -1126,11 +1196,13 @@ function renderSkillsForm(sec) {
 
 function getIconClass(id) {
   const mapping = {
+    summary: "fa-align-left",
     education: "fa-graduation-cap",
     skills: "fa-screwdriver-wrench",
     experience: "fa-briefcase",
     projects: "fa-laptop-code",
     extracurricular: "fa-award",
+    achievements: "fa-trophy",
     certifications: "fa-certificate"
   };
   return mapping[id] || "fa-folder-open";
@@ -1229,11 +1301,13 @@ function renderSkillsFormMarkup(panel, sec) {
 
   panel.querySelector(".btn-delete-section").addEventListener("click", async (e) => {
     const sId = e.currentTarget.dataset.sec;
-    if (await showCustomConfirm("Delete Section", `Are you sure you want to delete the "${sec.name}" section?`)) {
+    const targetSec = resumeData.sections.find(s => s.id === sId);
+    if (targetSec && await showCustomConfirm("Delete Section", `Are you sure you want to completely delete the "${targetSec.name}" section? This will remove all items inside it.`)) {
       const idx = resumeData.sections.findIndex(s => s.id === sId);
       if (idx !== -1) resumeData.sections.splice(idx, 1);
       const oIdx = designData.sectionOrder.indexOf(sId);
       if (oIdx !== -1) designData.sectionOrder.splice(oIdx, 1);
+      if (designData.sectionVisibility) delete designData.sectionVisibility[sId];
       const personalTabBtn = document.querySelector('.tab-btn[data-tab="personal"]');
       if (personalTabBtn) personalTabBtn.click();
       renderDynamicTabsAndPanels();
@@ -1290,11 +1364,13 @@ function renderListFormMarkup(panel, sec) {
 
   panel.querySelector(".btn-delete-section").addEventListener("click", async (e) => {
     const sId = e.currentTarget.dataset.sec;
-    if (await showCustomConfirm("Delete Section", `Are you sure you want to delete the "${sec.name}" section?`)) {
+    const targetSec = resumeData.sections.find(s => s.id === sId);
+    if (targetSec && await showCustomConfirm("Delete Section", `Are you sure you want to completely delete the "${targetSec.name}" section? This will remove all items inside it.`)) {
       const idx = resumeData.sections.findIndex(s => s.id === sId);
       if (idx !== -1) resumeData.sections.splice(idx, 1);
       const oIdx = designData.sectionOrder.indexOf(sId);
       if (oIdx !== -1) designData.sectionOrder.splice(oIdx, 1);
+      if (designData.sectionVisibility) delete designData.sectionVisibility[sId];
       const personalTabBtn = document.querySelector('.tab-btn[data-tab="personal"]');
       if (personalTabBtn) personalTabBtn.click();
       renderDynamicTabsAndPanels();
@@ -1397,13 +1473,13 @@ function renderListFormMarkup(panel, sec) {
         </div>
         
         <div class="form-group col-span-2">
-          <label>Bullet Points / Key Highlights</label>
+          <label>${sec.style?.displayMode === "paragraph" ? "Paragraph Text" : "Bullet Points / Key Highlights"}</label>
           <div class="highlights-container">
             <div class="highlights-list-area">
               ${highlightsHtml}
             </div>
             <button class="btn btn-small btn-secondary btn-add-highlight" data-sec="${sec.id}" data-idx="${index}" style="margin-top: 8px;">
-              <i class="fa-solid fa-plus"></i> Add Bullet Point
+              <i class="fa-solid fa-plus"></i> ${sec.style?.displayMode === "paragraph" ? "Add Paragraph" : "Add Bullet Point"}
             </button>
           </div>
         </div>
@@ -1510,31 +1586,16 @@ function renderListFormMarkup(panel, sec) {
     const targetSec = resumeData.sections.find(s => s.id === sId);
     if (targetSec) {
       if (!targetSec.items) targetSec.items = [];
-      targetSec.items.push({ title: "New Item", subtitle: "", duration: "", location: "", highlights: [] });
+      // Inherit formatting layout from existing sibling items so formatting stays consistent
+      const sampleItem = targetSec.items[targetSec.items.length - 1];
+      const newItem = { title: "New Item", subtitle: "", duration: "", location: "", highlights: [] };
+      if (sampleItem && sampleItem.headerLayout) newItem.headerLayout = sampleItem.headerLayout;
+      else if (targetSec.style && targetSec.style.headerLayout) newItem.headerLayout = targetSec.style.headerLayout;
+      if (sampleItem && sampleItem.subRowLayout) newItem.subRowLayout = sampleItem.subRowLayout;
+      else if (targetSec.style && targetSec.style.subRowLayout) newItem.subRowLayout = targetSec.style.subRowLayout;
+      targetSec.items.push(newItem);
       renderDynamicTabsAndPanels();
       saveState();
-    }
-  });
-
-  panel.querySelector(".btn-delete-section").addEventListener("click", async (e) => {
-    const sId = e.currentTarget.dataset.sec;
-    const targetSec = resumeData.sections.find(s => s.id === sId);
-    if (targetSec) {
-      if (await showCustomConfirm("Delete Section", `Are you sure you want to completely delete the "${targetSec.name}" section? This will remove all items inside it.`)) {
-        const idx = resumeData.sections.findIndex(s => s.id === sId);
-        if (idx !== -1) resumeData.sections.splice(idx, 1);
-
-        const oIdx = designData.sectionOrder.indexOf(sId);
-        if (oIdx !== -1) designData.sectionOrder.splice(oIdx, 1);
-        if (designData.sectionVisibility) delete designData.sectionVisibility[sId];
-
-        const personalTabBtn = document.querySelector('.tab-btn[data-tab="personal"]');
-        if (personalTabBtn) personalTabBtn.click();
-
-        renderDynamicTabsAndPanels();
-        renderSectionOrderList();
-        saveState();
-      }
     }
   });
 
@@ -1553,11 +1614,13 @@ function renderListFormMarkup(panel, sec) {
 
 // Layout Order Panel: drag-and-drop section reordering + visibility toggles
 const SECTION_META = {
+  summary:         { label: "Summary",          icon: "fa-align-left" },
   education:       { label: "Education",       icon: "fa-graduation-cap" },
   skills:          { label: "Skills",           icon: "fa-screwdriver-wrench" },
   projects:        { label: "Projects",         icon: "fa-laptop-code" },
   experience:      { label: "Experience",       icon: "fa-briefcase" },
   extracurricular: { label: "Extracurriculars", icon: "fa-award" },
+  achievements:    { label: "Achievements",     icon: "fa-trophy" },
   certifications:  { label: "Certifications",   icon: "fa-certificate" }
 };
 
@@ -1689,48 +1752,132 @@ function renderPreview() {
   const paper = document.getElementById("resumePaper");
   if (!paper) return;
   const wrapper = document.getElementById("resumeContentWrapper") || paper;
-  
+
+  const isImported = designData.template === "imported";
+  const pdfStyle = designData.pdfStyle || null;
+
   // Apply Design Variables
   paper.className = `resume-paper template-${designData.template} ${designData.font}`;
-  
+
+  const accentHex = designData.accentColor || "#1a56db";
+  const margins = getEffectiveMarginsMm();
+
   // Set custom property margins, fonts, sizes to page
-  document.documentElement.style.setProperty('--accent-color', designData.accentColor);
-  document.documentElement.style.setProperty('--accent-color-rgb', hexToRgb(designData.accentColor));
-  document.documentElement.style.setProperty('--print-margin', `${designData.margin}mm`);
-  paper.style.padding = `${designData.margin}mm`;
+  document.documentElement.style.setProperty('--accent-color', accentHex);
+  document.documentElement.style.setProperty('--accent-color-rgb', hexToRgb(accentHex));
+  document.documentElement.style.setProperty('--print-margin', `${margins.topMm}mm ${margins.sideMm}mm`);
+  paper.style.padding = `${margins.topMm}mm ${margins.sideMm}mm`;
   paper.style.fontSize = `${designData.fontSize}px`;
   document.documentElement.style.setProperty('--section-spacing', `${designData.spacing}px`);
   document.documentElement.style.setProperty('--line-height', designData.lineHeight);
+
+  // Apply extracted PDF visual profile CSS variables when in "imported" mode
+  if (isImported && pdfStyle) {
+    const rootStyle = paper.style;
+    rootStyle.setProperty('--pdf-body-color', pdfStyle.bodyColor || '#111111');
+    rootStyle.setProperty('--pdf-heading-color', pdfStyle.headingColor || '#000000');
+    rootStyle.setProperty('--pdf-contact-color', pdfStyle.contactColor || pdfStyle.headingColor || '#000000');
+    rootStyle.setProperty('--pdf-text-align', pdfStyle.bodyTextAlign || 'left');
+    rootStyle.setProperty('--pdf-bullet-indent', `${pdfStyle.bulletIndentPx || 18}px`);
+    rootStyle.setProperty('--pdf-header-align', pdfStyle.headerAlign || 'center');
+    rootStyle.setProperty('--pdf-header-justify', pdfStyle.headerAlign === 'left' ? 'flex-start' : 'center');
+    rootStyle.setProperty('--pdf-name-size', `${pdfStyle.nameSizeEm || 1.8}em`);
+    rootStyle.setProperty('--pdf-name-transform', pdfStyle.nameUppercase ? 'uppercase' : 'none');
+    rootStyle.setProperty('--pdf-name-letter-spacing', pdfStyle.nameUppercase ? '0.4px' : '0px');
+    rootStyle.setProperty('--pdf-location-size', `${Math.max(0.95, (pdfStyle.contactSizeEm || 0.92) * 1.05).toFixed(2)}em`);
+    rootStyle.setProperty('--pdf-contact-size', `${pdfStyle.contactSizeEm || 0.92}em`);
+    rootStyle.setProperty('--pdf-contact-underline', pdfStyle.contactUnderline ? 'underline' : 'none');
+    rootStyle.setProperty('--pdf-contact-gap', pdfStyle.contactSeparator && pdfStyle.contactSeparator.includes('|') ? '6px' : '10px');
+    rootStyle.setProperty('--pdf-contact-weight', pdfStyle.contactIcons ? '500' : '400');
+    rootStyle.setProperty('--pdf-section-size', `${pdfStyle.sectionTitleSizeEm || 1.15}em`);
+    rootStyle.setProperty('--pdf-section-transform', pdfStyle.sectionTitleTransform || 'none');
+    rootStyle.setProperty('--pdf-section-align', pdfStyle.sectionTitleAlign || 'left');
+    rootStyle.setProperty('--pdf-section-letter-spacing', pdfStyle.sectionTitleLetterSpacing || '0px');
+    rootStyle.setProperty('--pdf-item-title-size', `${pdfStyle.itemTitleSizeEm || 1.02}em`);
+    rootStyle.setProperty('--pdf-subtitle-size', `${pdfStyle.subtitleSizeEm || 0.98}em`);
+
+    const bw = pdfStyle.sectionBorderWidthPx || 1;
+    if (pdfStyle.sectionBorderStyle === "bottom") {
+      rootStyle.setProperty('--pdf-section-border', `${bw}px solid var(--accent-color)`);
+      rootStyle.setProperty('--pdf-section-border-top', 'none');
+      rootStyle.setProperty('--pdf-section-border-padding', '2px');
+    } else if (pdfStyle.sectionBorderStyle === "top-bottom") {
+      rootStyle.setProperty('--pdf-section-border', `${bw}px solid var(--accent-color)`);
+      rootStyle.setProperty('--pdf-section-border-top', `${bw}px solid var(--accent-color)`);
+      rootStyle.setProperty('--pdf-section-border-padding', '2px');
+    } else {
+      rootStyle.setProperty('--pdf-section-border', 'none');
+      rootStyle.setProperty('--pdf-section-border-top', 'none');
+      rootStyle.setProperty('--pdf-section-border-padding', '0px');
+    }
+  }
 
   // Parse HTML structures
   let htmlContent = "";
 
   // 1. Header Section
-  const p = resumeData.personal;
-  
-  let contactItems = [];
-  if (p.phone) contactItems.push(`<span class="resume-contact-item"><i class="fa-solid fa-phone"></i> ${p.phone}</span>`);
-  if (p.email) contactItems.push(`<a href="mailto:${p.email}" class="resume-contact-item"><i class="fa-solid fa-envelope"></i> ${p.email}</a>`);
-  
+  const p = resumeData.personal || {};
+  const showIcons = !(isImported && pdfStyle && pdfStyle.contactIcons === false);
+  const inlineLocation = isImported && pdfStyle && pdfStyle.locationPosition === "inline";
+  const sepText = (isImported && pdfStyle && pdfStyle.contactSeparator) ? pdfStyle.contactSeparator : " • ";
+  const sepHtml = `<span class="resume-contact-sep">${escHtml(sepText.trim())}</span>`;
+
+  const contactByKey = {};
+  if (inlineLocation && p.location) {
+    contactByKey.location = `<span class="resume-contact-item">${showIcons ? '<i class="fa-solid fa-location-dot"></i> ' : ''}${parseMarkdown(p.location)}</span>`;
+  }
+  if (p.phone) {
+    contactByKey.phone = `<span class="resume-contact-item">${showIcons ? '<i class="fa-solid fa-phone"></i> ' : ''}${escHtml(p.phone)}</span>`;
+  }
+  if (p.email) {
+    contactByKey.email = `<a href="mailto:${escHtml(p.email)}" class="resume-contact-item">${showIcons ? '<i class="fa-solid fa-envelope"></i> ' : ''}${escHtml(p.email)}</a>`;
+  }
   if (p.linkedin && p.linkedin.username) {
-    contactItems.push(`<a href="${p.linkedin.url || '#'}" target="_blank" class="resume-contact-item"><i class="fa-brands fa-linkedin"></i> ${p.linkedin.username}</a>`);
+    const href = p.linkedin.url || (p.linkedin.username.includes("linkedin.com") ? `https://${p.linkedin.username}` : "#");
+    contactByKey.linkedin = `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" class="resume-contact-item">${showIcons ? '<i class="fa-brands fa-linkedin"></i> ' : ''}${escHtml(p.linkedin.username)}</a>`;
   }
   if (p.github && p.github.username) {
-    contactItems.push(`<a href="${p.github.url || '#'}" target="_blank" class="resume-contact-item"><i class="fa-brands fa-github"></i> ${p.github.username}</a>`);
+    const href = p.github.url || (p.github.username.includes("github.com") ? `https://${p.github.username}` : "#");
+    contactByKey.github = `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" class="resume-contact-item">${showIcons ? '<i class="fa-brands fa-github"></i> ' : ''}${escHtml(p.github.username)}</a>`;
   }
   if (p.leetcode && p.leetcode.username) {
-    contactItems.push(`<a href="${p.leetcode.url || '#'}" target="_blank" class="resume-contact-item"><i class="fa-solid fa-code"></i> ${p.leetcode.username}</a>`);
+    const href = p.leetcode.url || (p.leetcode.username.includes("leetcode.com") ? `https://${p.leetcode.username}` : "#");
+    contactByKey.leetcode = `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" class="resume-contact-item">${showIcons ? '<i class="fa-solid fa-code"></i> ' : ''}${escHtml(p.leetcode.username)}</a>`;
   }
   if (p.hackerrank && p.hackerrank.username) {
-    contactItems.push(`<a href="${p.hackerrank.url || '#'}" target="_blank" class="resume-contact-item"><i class="fa-solid fa-square-poll-vertical"></i> ${p.hackerrank.username}</a>`);
+    const href = p.hackerrank.url || (p.hackerrank.username.includes("hackerrank.com") ? `https://${p.hackerrank.username}` : "#");
+    contactByKey.hackerrank = `<a href="${escHtml(href)}" target="_blank" rel="noopener noreferrer" class="resume-contact-item">${showIcons ? '<i class="fa-solid fa-square-poll-vertical"></i> ' : ''}${escHtml(p.hackerrank.username)}</a>`;
   }
+
+  const defaultOrder = inlineLocation
+    ? ["location", "email", "phone", "linkedin", "github", "leetcode", "hackerrank"]
+    : ["phone", "email", "linkedin", "github", "leetcode", "hackerrank"];
+  const preferredOrder = (isImported && pdfStyle && Array.isArray(pdfStyle.contactOrder) && pdfStyle.contactOrder.length > 0)
+    ? [...pdfStyle.contactOrder, ...defaultOrder.filter(k => !pdfStyle.contactOrder.includes(k))]
+    : defaultOrder;
+
+  const contactItems = [];
+  preferredOrder.forEach(k => {
+    if (contactByKey[k]) contactItems.push(contactByKey[k]);
+  });
+  if (Array.isArray(p.customLinks)) {
+    p.customLinks.forEach(cl => {
+      if (cl && cl.label) {
+        contactItems.push(`<a href="${escHtml(cl.url || '#')}" target="_blank" rel="noopener noreferrer" class="resume-contact-item">${showIcons ? '<i class="fa-solid fa-link"></i> ' : ''}${escHtml(cl.label)}</a>`);
+      }
+    });
+  }
+
+  const separateLocationHtml = (!inlineLocation && p.location)
+    ? `<div class="location">${parseMarkdown(p.location)}</div>`
+    : "";
 
   htmlContent += `
     <header class="resume-header" data-section-link="personal">
       <h1>${parseMarkdown(p.name)}</h1>
-      <div class="location">${parseMarkdown(p.location)}</div>
+      ${separateLocationHtml}
       <div class="resume-contact-row">
-        ${contactItems.join(" &bull; ")}
+        ${contactItems.join(` ${sepHtml} `)}
       </div>
     </header>
   `;
@@ -1744,61 +1891,134 @@ function renderPreview() {
 
     const sec = resumeData.sections.find(s => s.id === key);
     if (!sec) return;
+    const secStyle = sec.style || {};
 
     if (sec.type === "tags") {
-      const nonEmpty = (sec.categories || []).filter(c => c.tags && c.tags.length > 0);
+      const nonEmpty = (sec.categories || []).filter(c => (c.tags && c.tags.length > 0) || c.label);
       if (nonEmpty.length === 0) return;
 
       let s = `<section class="resume-section preview-section" data-section-id="${sec.id}" data-section-link="${sec.id}" draggable="true">
         <div class="preview-section-handle"><i class="fa-solid fa-grip-vertical"></i> Drag</div>
-        <h2 class="resume-section-title">${sec.name}</h2>
+        <h2 class="resume-section-title">${escHtml(sec.name)}</h2>
         <div class="skills-text-container">`;
 
-      nonEmpty.forEach((cat, ci) => {
-        if (designData.template === "tech") {
+      if (designData.template === "tech") {
+        nonEmpty.forEach((cat, ci) => {
           s += `<div class="skills-category"${ci > 0 ? ' style="margin-top:10px"' : ''}>
             <strong>${parseMarkdown(cat.label)}:</strong>
             <div class="skills-badge-list">
-              ${cat.tags.map(t => `<span class="skill-badge">${parseMarkdown(t)}</span>`).join("")}
+              ${(cat.tags || []).map(t => `<span class="skill-badge">${parseMarkdown(t)}</span>`).join("")}
             </div>
           </div>`;
-        } else {
-          s += `<div class="skills-category"${ci > 0 ? ' style="margin-top:4px"' : ''}>
-            <strong>${parseMarkdown(cat.label)}:</strong> ${cat.tags.map(t => parseMarkdown(t)).join(", ")}
+        });
+      } else if (isImported && secStyle.bulleted) {
+        s += `<ul class="skills-bullet-list">`;
+        nonEmpty.forEach(cat => {
+          const labelPart = cat.label && cat.label !== "General" ? `<strong>${parseMarkdown(cat.label)}:</strong> ` : "";
+          s += `<li>${labelPart}${(cat.tags || []).map(t => parseMarkdown(t)).join(", ")}</li>`;
+        });
+        s += `</ul>`;
+      } else {
+        nonEmpty.forEach((cat, ci) => {
+          const labelPart = cat.label && cat.label !== "General" ? `<strong>${parseMarkdown(cat.label)}:</strong> ` : "";
+          s += `<div class="skills-category"${ci > 0 && !isImported ? ' style="margin-top:4px"' : ''}>
+            ${labelPart}${(cat.tags || []).map(t => parseMarkdown(t)).join(", ")}
           </div>`;
-        }
-      });
+        });
+      }
       s += `</div></section>`;
       htmlContent += s;
     } else {
       if (!sec.items || sec.items.length === 0) return;
 
-      let s = `<section class="resume-section preview-section" data-section-id="${sec.id}" data-section-link="${sec.id}" draggable="true">
+      const underlineAttr = secStyle.underlineTitles ? ' data-underline-titles="true"' : '';
+      let s = `<section class="resume-section preview-section" data-section-id="${sec.id}" data-section-link="${sec.id}"${underlineAttr} draggable="true">
         <div class="preview-section-handle"><i class="fa-solid fa-grip-vertical"></i> Drag</div>
-        <h2 class="resume-section-title">${sec.name}</h2>`;
+        <h2 class="resume-section-title">${escHtml(sec.name)}</h2>`;
+
+      const isParagraphSection = secStyle.displayMode === "paragraph";
+      const subItalicClass = secStyle.subtitleItalic === false ? "subtitle-normal" : "subtitle-italic";
+      const inlineSep = secStyle.inlineSeparator || " | ";
 
       sec.items.forEach(item => {
-        let highlightsHtml = "";
-        if (item.highlights && item.highlights.length > 0) {
-          highlightsHtml = `<ul class="resume-highlights">` + 
-            item.highlights.map(h => `<li>${parseMarkdown(h)}</li>`).join("") + 
-            `</ul>`;
+        const nonEmptyHighlights = (item.highlights || []).filter(h => h && h.trim());
+
+        if (isParagraphSection && !item.title && !item.subtitle && !item.duration) {
+          const parasHtml = nonEmptyHighlights.map(h => `<p class="resume-paragraph">${parseMarkdown(h)}</p>`).join("");
+          s += `<div class="resume-item">${parasHtml}</div>`;
+          return;
         }
 
-        const hasSubRow = item.subtitle || item.location;
-        const subRowHtml = hasSubRow ? `
-          <div class="resume-item-subtitle">
-            <span>${parseMarkdown(item.subtitle)}</span>
-            <span>${parseMarkdown(item.location)}</span>
-          </div>
-        ` : "";
+        const itemHeaderLayout = item.headerLayout || secStyle.headerLayout || "split";
+        const itemSubRowLayout = item.subRowLayout || secStyle.subRowLayout || "split";
+
+        let headerHtml = "";
+        let subRowHtml = "";
+
+        if (isImported && itemHeaderLayout === "inline-with-subtitle") {
+          const inlineParts = [];
+          if (item.title) inlineParts.push(`<span class="resume-item-title">${parseMarkdown(item.title)}</span>`);
+          if (item.subtitle) inlineParts.push(`<span>${parseMarkdown(item.subtitle)}</span>`);
+          if (item.duration) inlineParts.push(`<span>${parseMarkdown(item.duration)}</span>`);
+          if (inlineParts.length > 0) {
+            headerHtml = `<div class="resume-item-header header-inline">${inlineParts.join(escHtml(inlineSep))}</div>`;
+          }
+          if (item.location) {
+            subRowHtml = `<div class="resume-item-subtitle subrow-inline ${subItalicClass}"><span>${parseMarkdown(item.location)}</span></div>`;
+          }
+        } else if (isImported && itemHeaderLayout === "inline") {
+          const inlineParts = [];
+          if (item.title) inlineParts.push(`<span class="resume-item-title">${parseMarkdown(item.title)}</span>`);
+          if (item.duration) inlineParts.push(`<span>${parseMarkdown(item.duration)}</span>`);
+          if (inlineParts.length > 0) {
+            headerHtml = `<div class="resume-item-header header-inline">${inlineParts.join(escHtml(inlineSep))}</div>`;
+          }
+          if (item.subtitle || item.location) {
+            if (itemSubRowLayout === "inline") {
+              const subParts = [];
+              if (item.subtitle) subParts.push(`<span>${parseMarkdown(item.subtitle)}</span>`);
+              if (item.location) subParts.push(`<span>${parseMarkdown(item.location)}</span>`);
+              subRowHtml = `<div class="resume-item-subtitle subrow-inline ${subItalicClass}">${subParts.join(escHtml(inlineSep))}</div>`;
+            } else {
+              subRowHtml = `
+                <div class="resume-item-subtitle ${subItalicClass}">
+                  <span>${parseMarkdown(item.subtitle)}</span>
+                  <span>${parseMarkdown(item.location)}</span>
+                </div>`;
+            }
+          }
+        } else {
+          // Standard 2-column split header (Title left, Duration right)
+          if (item.title || item.duration) {
+            headerHtml = `
+              <div class="resume-item-header">
+                <span class="resume-item-title">${parseMarkdown(item.title)}</span>
+                <span>${parseMarkdown(item.duration)}</span>
+              </div>`;
+          }
+          if (item.subtitle || item.location) {
+            subRowHtml = `
+              <div class="resume-item-subtitle ${subItalicClass}">
+                <span>${parseMarkdown(item.subtitle)}</span>
+                <span>${parseMarkdown(item.location)}</span>
+              </div>`;
+          }
+        }
+
+        let highlightsHtml = "";
+        if (nonEmptyHighlights.length > 0) {
+          if (isParagraphSection) {
+            highlightsHtml = nonEmptyHighlights.map(h => `<p class="resume-paragraph">${parseMarkdown(h)}</p>`).join("");
+          } else {
+            highlightsHtml = `<ul class="resume-highlights">` +
+              nonEmptyHighlights.map(h => `<li>${parseMarkdown(h)}</li>`).join("") +
+              `</ul>`;
+          }
+        }
 
         s += `
           <div class="resume-item">
-            <div class="resume-item-header">
-              <span class="resume-item-title">${parseMarkdown(item.title)}</span>
-              <span>${parseMarkdown(item.duration)}</span>
-            </div>
+            ${headerHtml}
             ${subRowHtml}
             ${highlightsHtml}
           </div>
@@ -1817,6 +2037,7 @@ function renderPreview() {
   previewSections.forEach(sect => {
     sect.addEventListener("click", (e) => {
       if (e.defaultPrevented) return;
+      if (e.target.closest("a")) return; // Allow clicking actual resume hyperlinks
       const sectionKey = sect.dataset.sectionLink;
       const tabBtn = document.querySelector(`.tab-btn[data-tab="${sectionKey}"]`);
       if (tabBtn) {
@@ -1844,25 +2065,29 @@ function renderPreview() {
   bindPreviewDragAndDrop();
 
   // Dynamic single-page auto-scaling logic inside the wrapper
-  setTimeout(() => {
+  function applyAutoFitScale() {
     const A4_HEIGHT_PX = 1122.5; // standard 297mm at 96dpi
-    const marginMm = parseFloat(designData.margin || 12);
-    const paddingPx = marginMm * 3.7795; // mm to px conversion
+    const paddingPx = margins.topMm * 3.7795; // mm to px conversion
     const availableHeight = A4_HEIGHT_PX - (2 * paddingPx);
 
-    // Reset transform to measure true scrollHeight
+    // Reset transform to measure true scrollHeight at full A4 width
     wrapper.style.transform = "none";
     wrapper.style.height = "auto";
     const contentH = wrapper.scrollHeight;
 
-    if (contentH > availableHeight) {
+    if (contentH > availableHeight && contentH <= availableHeight * 1.45) {
       const scale = availableHeight / contentH;
       wrapper.style.transform = `scale(${scale.toFixed(4)})`;
       wrapper.style.transformOrigin = "top center";
     } else {
       wrapper.style.transform = "none";
     }
-  }, 0);
+  }
+
+  requestAnimationFrame(applyAutoFitScale);
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => requestAnimationFrame(applyAutoFitScale));
+  }
 }
 
 let draggedSectionId = null;
@@ -3101,25 +3326,7 @@ async function triggerTestPDFImport() {
       statusInd.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Parsing test PDF...';
     }
     
-    if (statusInd) {
-      statusInd.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Parsing test PDF...';
-    }
-    
-    const fullText = await extractTextFromPDF(arrayBuffer);
-    const parsedData = parseResumeText(fullText);
-    if (await showCustomConfirm("Import PDF", "We extracted your details from the PDF. Would you like to load this data into the editor? This will overwrite your current draft.", "fa-solid fa-file-pdf", "#3b82f6")) {
-      resumeData = parsedData;
-      // Apply tight, compact margins and spacing for a professional look on import
-      designData.margin = "6";
-      designData.spacing = "2";
-      designData.fontSize = "9.5";
-      designData.lineHeight = "1.15";
-      updateDesignUI();
-      syncDesignDataWithSections();
-      saveState();
-      renderAllForms();
-      await showCustomAlert("Success", "Resume successfully parsed and imported from PDF!", "fa-solid fa-circle-check", "#10b981");
-    }
+    await importPDFFromBuffer(arrayBuffer, "test_resume.pdf");
   } catch (err) {
     console.error("PDF Parsing Error: ", err);
     await showCustomAlert("Error", "Failed to parse PDF: " + err.message, "fa-solid fa-circle-exclamation", "#ef4444");
@@ -3130,6 +3337,7 @@ async function triggerTestPDFImport() {
   }
 }
 
+window.importPDFFromBuffer = importPDFFromBuffer;
 window.triggerTestPDFImport = triggerTestPDFImport;
 window.extractTextFromPDF = extractTextFromPDF;
 window.parseResumeText = parseResumeText;

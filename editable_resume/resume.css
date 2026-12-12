@@ -4,6 +4,12 @@
 .font-inter {
   font-family: 'Inter', sans-serif;
 }
+.font-times {
+  font-family: 'Times New Roman', Times, Georgia, serif;
+}
+.font-arial {
+  font-family: Arial, Helvetica, sans-serif;
+}
 .font-outfit {
   font-family: 'Outfit', sans-serif;
 }
@@ -411,4 +417,235 @@
 
 .template-classic .skills-category {
   margin-bottom: 2px;
+}
+
+/* ==========================================================================
+   5. IMPORTED PDF FORMAT (Faithful to original imported PDF design & layout)
+   ========================================================================== */
+
+.resume-paragraph {
+  font-size: 0.85rem;
+  line-height: var(--line-height, 1.25);
+  color: #334155;
+  margin: 0 0 4px 0;
+  text-align: left;
+}
+.resume-paragraph:last-child {
+  margin-bottom: 0;
+}
+
+.skills-bullet-list {
+  margin: 2px 0 0 0;
+  padding-left: 18px;
+  list-style-type: disc;
+}
+.skills-bullet-list li {
+  margin-bottom: 2px;
+}
+.skills-bullet-list li:last-child {
+  margin-bottom: 0;
+}
+
+/* Inline header / subrow support across templates */
+.resume-item-header.header-inline {
+  display: block;
+  text-align: left;
+}
+.resume-item-subtitle.subrow-inline {
+  display: block;
+  text-align: left;
+}
+
+/* Template: Imported PDF Format */
+.template-imported {
+  color: var(--pdf-body-color, #111111);
+  line-height: var(--line-height, 1.2);
+}
+
+.template-imported .preview-section {
+  padding: 0;
+  border-radius: 3px;
+  margin-bottom: var(--section-spacing, 8px);
+}
+.template-imported .preview-section:last-child {
+  margin-bottom: 0;
+}
+
+.template-imported .resume-header {
+  text-align: var(--pdf-header-align, center);
+  margin-bottom: var(--section-spacing, 8px);
+}
+
+.template-imported .resume-header h1 {
+  font-size: var(--pdf-name-size, 1.9em);
+  font-weight: 700;
+  color: var(--pdf-heading-color, #000000) !important;
+  text-transform: var(--pdf-name-transform, none);
+  letter-spacing: var(--pdf-name-letter-spacing, 0px);
+  line-height: 1.15;
+  margin-top: 0 !important;
+  margin-bottom: 3px;
+}
+
+.template-imported .resume-header .location {
+  font-size: var(--pdf-location-size, 1em);
+  font-weight: 500;
+  color: var(--pdf-heading-color, #000000) !important;
+  margin-bottom: 3px;
+}
+
+.template-imported .resume-contact-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: var(--pdf-header-justify, center);
+  align-items: center;
+  column-gap: var(--pdf-contact-gap, 8px);
+  row-gap: 2px;
+  font-size: var(--pdf-contact-size, 0.92em);
+  color: var(--pdf-contact-color, #000000) !important;
+  font-weight: var(--pdf-contact-weight, 400);
+  line-height: 1.3;
+}
+
+.template-imported .resume-contact-sep {
+  color: var(--pdf-contact-color, #000000);
+  opacity: 0.9;
+}
+
+.template-imported .resume-contact-item {
+  color: var(--pdf-contact-color, #000000) !important;
+  text-decoration: var(--pdf-contact-underline, none) !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.template-imported .resume-contact-item:hover {
+  color: var(--accent-color) !important;
+}
+
+.template-imported .resume-contact-item i {
+  color: var(--accent-color) !important;
+  font-size: 0.95em;
+}
+
+.template-imported .resume-section-title {
+  font-size: var(--pdf-section-size, 1.15em);
+  font-weight: 700;
+  color: var(--accent-color) !important;
+  text-transform: var(--pdf-section-transform, none);
+  text-align: var(--pdf-section-align, left);
+  letter-spacing: var(--pdf-section-letter-spacing, 0px);
+  border-bottom: var(--pdf-section-border, none) !important;
+  border-top: var(--pdf-section-border-top, none) !important;
+  padding-bottom: var(--pdf-section-border-padding, 0px);
+  margin-top: 0 !important;
+  margin-bottom: calc(var(--section-spacing, 8px) * 0.45) !important;
+  line-height: 1.25;
+}
+
+.template-imported .resume-item {
+  margin-bottom: calc(var(--section-spacing, 8px) * 0.65);
+}
+.template-imported .resume-item:last-child {
+  margin-bottom: 0;
+}
+
+.template-imported .resume-item-header {
+  font-size: var(--pdf-item-title-size, 1.02em);
+  font-weight: 700;
+  color: var(--pdf-heading-color, #000000) !important;
+  line-height: var(--line-height, 1.2);
+}
+
+.template-imported .resume-item-header span {
+  font-weight: 700;
+}
+
+.template-imported .resume-item-subtitle {
+  font-size: var(--pdf-subtitle-size, 0.98em);
+  color: var(--pdf-body-color, #111111) !important;
+  line-height: var(--line-height, 1.2);
+  margin-top: 1px;
+  margin-bottom: 2px;
+}
+
+.template-imported .resume-item-subtitle.subtitle-italic,
+.template-imported .resume-item-subtitle.subtitle-italic span {
+  font-style: italic;
+  font-weight: 400;
+}
+
+.template-imported .resume-item-subtitle.subtitle-normal,
+.template-imported .resume-item-subtitle.subtitle-normal span {
+  font-style: normal;
+  font-weight: 400;
+}
+
+/* Only underline item titles in sections where the PDF actually underlined them */
+.template-imported [data-underline-titles="true"] .resume-item-title {
+  text-decoration: underline !important;
+}
+
+.template-imported .resume-highlights {
+  margin-top: 2px;
+  margin-bottom: 0;
+  padding-left: var(--pdf-bullet-indent, 18px);
+  list-style-type: disc;
+}
+
+.template-imported .resume-highlights li {
+  font-size: 1em;
+  line-height: var(--line-height, 1.2);
+  color: var(--pdf-body-color, #111111) !important;
+  margin-bottom: 2px;
+  text-align: var(--pdf-text-align, left);
+}
+
+.template-imported .resume-highlights li:last-child {
+  margin-bottom: 0;
+}
+
+.template-imported .resume-highlights li strong,
+.template-imported .resume-paragraph strong,
+.template-imported .skills-text-container strong {
+  font-weight: 700;
+  color: var(--pdf-heading-color, #000000);
+}
+
+.template-imported .resume-paragraph {
+  font-size: 1em;
+  line-height: var(--line-height, 1.2);
+  color: var(--pdf-body-color, #111111) !important;
+  text-align: var(--pdf-text-align, left);
+  margin: 0 0 4px 0;
+}
+
+.template-imported .skills-text-container {
+  font-size: 1em;
+  line-height: var(--line-height, 1.2);
+  color: var(--pdf-body-color, #111111) !important;
+}
+
+.template-imported .skills-category {
+  margin-bottom: 2px;
+  text-align: var(--pdf-text-align, left);
+}
+
+.template-imported .skills-bullet-list {
+  margin: 2px 0 0 0;
+  padding-left: var(--pdf-bullet-indent, 22px);
+  list-style-type: disc;
+}
+
+.template-imported .skills-bullet-list li {
+  font-size: 1em;
+  line-height: var(--line-height, 1.2);
+  color: var(--pdf-body-color, #111111) !important;
+  margin-bottom: 2px;
+  text-align: var(--pdf-text-align, left);
+}
+
+.template-imported .skills-bullet-list li:last-child {
+  margin-bottom: 0;
 }
